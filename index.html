@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>CHASM: Subterranean Adventure ― prototype v0.1</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b0e13; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif; color:#e8e4d8; }
+  #game { position:fixed; inset:0; }
+  canvas { display:block; }
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; top:calc(env(safe-area-inset-top) + 8px); left:8px; right:8px; display:none; pointer-events:none; z-index:5; }
+  #hud .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .chip { background:rgba(10,14,20,.78); border:1px solid rgba(232,228,216,.25); border-radius:8px; padding:4px 8px; font-size:12px; line-height:1.5; }
+  .bar { display:inline-block; width:64px; height:8px; background:#2a2f38; border-radius:4px; vertical-align:middle; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:#7fd4a8; }
+  .bar.bat > i { background:#ffd97a; }
+  #stateLine { margin-top:6px; font-size:12px; background:rgba(10,14,20,.78); border-radius:8px; padding:4px 8px; max-width:520px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* ---------- controls ---------- */
+  #controls { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 10px); display:none; justify-content:space-between; padding:0 14px; z-index:5; }
+  .pad { display:grid; grid-template-columns:52px 52px 52px; grid-template-rows:52px 52px 52px; gap:4px; }
+  .pad button, .acts button { pointer-events:auto; background:rgba(20,26,36,.85); color:#e8e4d8; border:1px solid rgba(232,228,216,.35); border-radius:12px; font-size:17px; }
+  .pad button:active, .acts button:active { background:rgba(70,90,120,.9); }
+  .acts { display:flex; flex-direction:column; gap:8px; justify-content:flex-end; }
+  .acts button { width:76px; height:52px; font-size:14px; }
+  /* ---------- title (standard v1.1) ---------- */
+  #title { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; padding:calc(env(safe-area-inset-top) + 20px) 20px 20px; background:linear-gradient(180deg,#131a26 0%,#0b0e13 70%); overflow-y:auto; }
+  #titleLogo { text-align:center; margin-top:6vh; }
+  #titleLogo .en { font-size:44px; letter-spacing:.35em; font-weight:800; color:#e8e4d8; text-shadow:0 3px 0 #3d5a80, 0 6px 18px rgba(0,0,0,.7); }
+  #titleLogo .sub { margin-top:8px; font-size:14px; letter-spacing:.28em; color:#9fb6cc; }
+  #titleLogo .jp { margin-top:14px; font-size:13px; color:#cbbf9f; }
+  #titleMenu { margin-top:20px; width:min(420px,100%); display:flex; flex-direction:column; gap:12px; }
+  #titleMenu button { height:56px; border-radius:12px; border:1px solid rgba(232,228,216,.4); background:rgba(24,32,46,.92); color:#e8e4d8; font-size:17px; text-align:center; }
+  #titleMenu button:active { background:rgba(61,90,128,.92); }
+  #protoNote { margin-top:16px; font-size:11px; color:#8b93a1; text-align:center; line-height:1.7; }
+  /* ---------- panels ---------- */
+  .panel { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:rgba(4,6,10,.72); padding:18px; }
+  .panel .box { width:min(560px,100%); max-height:86vh; overflow-y:auto; background:#141a24; border:1px solid rgba(232,228,216,.3); border-radius:14px; padding:18px; }
+  .panel h2 { font-size:17px; margin-bottom:10px; letter-spacing:.08em; }
+  .panel p, .panel li { font-size:13px; line-height:1.8; }
+  .panel ul { padding-left:18px; margin-bottom:10px; }
+  .panel button { height:48px; padding:0 16px; border-radius:10px; border:1px solid rgba(232,228,216,.4); background:#1d2738; color:#e8e4d8; font-size:14px; margin:4px 4px 0 0; }
+  .panel button:disabled { opacity:.38; }
+  /* ---------- battle ---------- */
+  #battle { position:fixed; inset:0; z-index:25; display:none; flex-direction:column; justify-content:flex-end; background:linear-gradient(180deg, rgba(5,8,14,.25) 40%, rgba(5,8,14,.88)); padding:14px; }
+  #timeline { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  #timeline .tl { font-size:11px; background:rgba(16,22,32,.9); border:1px solid rgba(232,228,216,.3); border-radius:8px; padding:4px 8px; }
+  #battleLog { font-size:13px; line-height:1.7; background:rgba(10,14,20,.85); border-radius:10px; padding:8px 10px; margin-bottom:8px; min-height:48px; }
+  #battleCmds { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  #battleCmds button { height:52px; border-radius:12px; border:1px solid rgba(232,228,216,.4); background:rgba(24,32,46,.95); color:#e8e4d8; font-size:15px; }
+  #battleCmds button:disabled { opacity:.38; }
+  dialog { margin:auto; border:1px solid rgba(232,228,216,.4); background:#141a24; color:#e8e4d8; border-radius:14px; padding:20px; width:min(420px,90vw); }
+  dialog p { font-size:14px; line-height:1.8; margin-bottom:14px; }
+  dialog button { height:48px; padding:0 18px; border-radius:10px; border:1px solid rgba(232,228,216,.4); background:#1d2738; color:#e8e4d8; margin-right:8px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud">
+  <div class="row">
+    <span class="chip" id="hudLayer">第1層</span>
+    <span class="chip">酸素 <span class="bar"><i id="barOxy"></i></span> <span id="valOxy"></span></span>
+    <span class="chip">電池 <span class="bar bat"><i id="barBat"></i></span> <span id="valBat"></span></span>
+    <span class="chip">ロープ <span id="valRope"></span>m</span>
+    <span class="chip">荷物 <span id="valWeight"></span>kg</span>
+    <span class="chip">HP <span id="valHp"></span></span>
+    <span class="chip">SP <span id="valSp"></span></span>
+  </div>
+  <div id="stateLine"></div>
+</div>
+
+<div id="controls">
+  <div class="pad">
+    <span></span><button data-dir="0,-1">▲</button><span></span>
+    <button data-dir="-1,0">◀</button><button id="btnRot">⟳</button><button data-dir="1,0">▶</button>
+    <span></span><button data-dir="0,1">▼</button><span></span>
+  </div>
+  <div class="acts">
+    <button id="btnMenu">技能</button>
+    <button id="btnAct">調べる</button>
+  </div>
+</div>
+
+<div id="title">
+  <div id="titleLogo">
+    <div class="en">CHASM</div>
+    <div class="sub">SUBTERRANEAN ADVENTURE</div>
+    <div class="jp">陥没穴の底で、帰り道を自分で作る冒険。</div>
+  </div>
+  <div id="titleMenu">
+    <button id="btnNew">はじめから</button>
+    <button id="btnContinue" style="display:none">つづきから</button>
+  </div>
+  <div id="protoNote">prototype v0.1 ― 第3層主検証＋第1層縮小入口の縦切りです。<br>キャラクターと敵は仮スプライトで表示しています。</div>
+</div>
+
+<div class="panel" id="skillPanel"><div class="box">
+  <h2>技能 ― ジョブ掛け持ち（探検家／技師）</h2>
+  <p id="skillSp"></p>
+  <ul id="skillList"></ul>
+  <p>セーブは地上キャンプと中継キャンプでのみ行えます。</p>
+  <button id="btnSave">ここでセーブ</button>
+  <button id="btnHelp">遊び方</button>
+  <button id="btnCloseSkill">閉じる</button>
+</div></div>
+
+<div class="panel" id="helpPanel"><div class="box">
+  <h2>遊び方</h2>
+  <ul>
+    <li>移動：矢印キー／WASD／画面の十字キー。段差2まではジャンプで登ります。⟳でカメラ回転。</li>
+    <li>目的：地底の第3層で中継キャンプ camp_03 を開き、標本を持って地上へ帰ること。</li>
+    <li>酸素は歩くほど減り、荷物が重いほど早く減ります。電池は暗部で早く減ります。</li>
+    <li>水門レバーで水位が変わります。水位が高い時だけ浮く足場、水位が低い時だけ通れる水路があります。</li>
+    <li>敵に触れるとタイムライン戦闘です。行動順は速度で決まります。勝つとSPが貯まり、技能を覚えます。</li>
+    <li>ウィンチ開通後は、地上の下降口から第3層へ直行できます。</li>
+  </ul>
+  <button id="btnCloseHelp">閉じる</button>
+</div></div>
+
+<div id="battle">
+  <div id="timeline"></div>
+  <div id="battleLog"></div>
+  <div id="battleCmds">
+    <button data-cmd="attack">攻撃</button>
+    <button data-cmd="skill">粉砕撃（強）</button>
+    <button data-cmd="item">回復薬</button>
+    <button data-cmd="flee">逃げる</button>
+  </div>
+</div>
+
+<dialog id="confirmDialog"><p id="confirmText"></p><button id="confirmYes">はい</button><button id="confirmNo">やめる</button></dialog>
+
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const CARTRIDGES = {"chasm_01_sinkhole": {"layerId": "chasm_01_sinkhole", "name": "第1層：街の陥没口（縮小版）", "biome": "urban_sinkhole", "depthMeters": 25, "resources": ["oxygen", "battery", "rope", "weight"], "heights": ["9999999999999999", "9555755554559999", "9555559554559999", "9444444444449999", "9444944444449999", "9333333333339999", "9333339333339999", "9222222222229999", "9222222922229999", "9111111111119999", "9111111111111999", "9999999999999999"], "spawn": {"x": 1, "y": 1}, "tiles": [{"type": "camp_surface", "x": 2, "y": 1, "label": "地上キャンプ"}, {"type": "pickup_battery", "x": 11, "y": 3, "label": "予備バッテリー"}, {"type": "pickup_lore", "x": 7, "y": 1, "label": "観測記録"}, {"type": "descent", "x": 12, "y": 10, "label": "下降口（ロープ20m）", "toLayer": "chasm_03_terraces", "ropeRequired": 20}], "encounters": [], "landmarks": []}, "chasm_03_terraces": {"layerId": "chasm_03_terraces", "name": "第3層：百枚皿・石灰棚", "biome": "limestone_terraces", "depthMeters": 140, "hasWaterLevelShift": true, "resources": ["oxygen", "battery", "rope", "weight"], "heights": ["999999999999999999999999", "966655544433322211111999", "966655544433322211112339", "966657544433322211111999", "966655544433322211111119", "966655544433322211111119", "966655544433322211111119", "966655544433322211111119", "966655544433322211111119", "966655544433322211111119", "966655544433322211111119", "966655544433322211111919", "966655544433322211111199", "966655544433322211111919", "966655544433322211111119", "966655544433322211112339", "966655544433322211111119", "999999999999999999999999"], "spawn": {"x": 1, "y": 9}, "darkRect": {"x": 17, "y": 1, "w": 6, "h": 6}, "waterCells": [{"x": 20, "y": 12}], "raftCells": [{"x": 20, "y": 2}], "tiles": [{"type": "ascent", "x": 1, "y": 9, "label": "上昇口（第1層へ）", "toLayer": "chasm_01_sinkhole"}, {"type": "water_control", "x": 15, "y": 6, "label": "水門レバー"}, {"type": "water_control", "x": 17, "y": 6, "label": "水門レバー（東）"}, {"type": "landmark", "id": "subterranean_spring", "x": 21, "y": 2, "label": "地底の泉"}, {"type": "landmark", "id": "sunken_pipe_echo", "x": 21, "y": 12, "label": "沈んだ配管の反響"}, {"type": "pickup_specimen", "id": "spec_terrace", "x": 5, "y": 3, "label": "石灰の標本", "weightKg": 2}, {"type": "pickup_specimen", "id": "spec_spring", "x": 22, "y": 2, "label": "泉の結晶", "weightKg": 2}, {"type": "pickup_specimen", "id": "spec_pipe", "x": 22, "y": 13, "label": "配管の欠片", "weightKg": 2}, {"type": "camp", "id": "camp_03", "x": 21, "y": 15, "label": "中継キャンプ camp_03"}, {"type": "winch", "x": 22, "y": 15, "label": "ウィンチ（camp_03）", "shortcut": {"type": "winch", "campId": "camp_03"}}], "encounters": [{"id": "cave_crab", "x": 11, "y": 9, "hp": 26, "atk": 5, "speed": 6, "label": "ケーブクラブ"}, {"id": "crystal_wisp", "x": 19, "y": 4, "hp": 16, "atk": 4, "speed": 14, "label": "クリスタルウィスプ"}], "shortcut": {"type": "winch", "campId": "camp_03"}}};
+const SAVE_KEY = 'chasm_save_v1';
+const $ = id => document.getElementById(id);
+
+/* ================= state ================= */
+let S = null;
+function newState() {
+  return {
+    layerId: 'chasm_01_sinkhole', x: 1, y: 1, water: 'high',
+    hp: 40, hpMax: 40, oxy: 100, bat: 100, rope: 40, items: 2,
+    specimens: [], weight: 0, sp: 0, skills: [],
+    winch: false, campReached: false, cleared: false,
+    defeated: [], pickupsTaken: [], landmarksSeen: [], steps: 0,
+  };
+}
+function saveGame() {
+  if (!atSavePoint()) { setState('セーブはキャンプでのみ可能です。'); return; }
+  localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+  setState('セーブしました。');
+}
+function loadGame() {
+  try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); if (d && d.layerId) return d; } catch (e) {}
+  return null;
+}
+function atSavePoint() {
+  const t = tileAt(S.layerId, S.x, S.y);
+  return t && (t.type === 'camp_surface' || t.type === 'camp');
+}
+function cart() { return CARTRIDGES[S.layerId]; }
+function tileAt(layerId, x, y) { return (CARTRIDGES[layerId].tiles || []).find(t => t.x === x && t.y === y) || null; }
+function heightAt(c, x, y) {
+  if (y < 0 || y >= c.heights.length || x < 0 || x >= c.heights[0].length) return 9;
+  return parseInt(c.heights[y][x], 10);
+}
+function isWaterCell(c, x, y) { return (c.waterCells || []).some(w => w.x === x && w.y === y); }
+function isRaftCell(c, x, y) { return (c.raftCells || []).some(w => w.x === x && w.y === y); }
+function inDark(c, x, y) { const d = c.darkRect; return d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h; }
+function passable(c, x, y) {
+  if (heightAt(c, x, y) >= 9) return false;
+  if (isWaterCell(c, x, y) && S.water !== 'low') return false;
+  if (isRaftCell(c, x, y) && S.water !== 'high') return false;
+  return true;
+}
+function hasSkill(id) { return S.skills.includes(id); }
+
+/* ================= three setup ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+$('game').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0e13);
+scene.fog = new THREE.Fog(0x0b0e13, 26, 46);
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 120);
+scene.add(new THREE.AmbientLight(0xbfc8d8, 0.85));
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.6); sun.position.set(6, 14, 4); scene.add(sun);
+const lamp = new THREE.PointLight(0xffd97a, 12, 9, 1.6); scene.add(lamp);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+/* atlas: one canvas texture per layer, tiles laid out in a row */
+function makeAtlas(layerId) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64;
+  const g = cv.getContext('2d');
+  const palettes = layerId === 'chasm_01_sinkhole'
+    ? ['#6b6f75', '#7a6a58', '#565b63', '#4c5158', '#8a7a5c', '#3d434c', '#9aa0a6', '#6e5a44']
+    : ['#cfc39a', '#bfb184', '#a89a72', '#8f8262', '#d9cfa8', '#7d7460', '#5d7d84', '#46606a'];
+  palettes.forEach((col, i) => {
+    g.fillStyle = col; g.fillRect(i * 64, 0, 64, 64);
+    g.fillStyle = 'rgba(0,0,0,0.13)';
+    for (let k = 0; k < 7; k++) g.fillRect(i * 64 + ((k * 29 + i * 7) % 58), (k * 37 + i * 11) % 58, 5, 3);
+    g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(i * 64, 0, 64, 5);
+  });
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+function tileIndex(c, x, y, h) {
+  if (isWaterCell(c, x, y)) return 6;
+  if (isRaftCell(c, x, y)) return 7;
+  if (inDark(c, x, y)) return 5;
+  return (x * 3 + y * 5 + h) % 5;
+}
+let terrainMesh = null, waterMesh = null;
+function buildTerrain() {
+  if (terrainMesh) { scene.remove(terrainMesh); terrainMesh.geometry.dispose(); }
+  if (waterMesh) { scene.remove(waterMesh); waterMesh.geometry.dispose(); }
+  const c = cart();
+  const atlas = makeAtlas(c.layerId);
+  const geos = [];
+  for (let y = 0; y < c.heights.length; y++) for (let x = 0; x < c.heights[0].length; x++) {
+    const h = heightAt(c, x, y); if (h >= 9) continue;
+    const th = 0.45 + h * 0.5;
+    const geo = new THREE.BoxGeometry(1, th, 1);
+    const ti = tileIndex(c, x, y, h), u0 = ti / 8 + 0.004, u1 = (ti + 1) / 8 - 0.004;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), uv.getY(i) * 0.92 + 0.04);
+    geo.translate(x, th / 2, y);
+    geos.push(geo);
+  }
+  const merged = mergeGeometries(geos);
+  geos.forEach(g => g.dispose());
+  terrainMesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ map: atlas }));
+  scene.add(terrainMesh);
+  /* water surface over the basin (layer 3) */
+  if (c.hasWaterLevelShift) {
+    const wgeo = new THREE.PlaneGeometry(7.4, 16.4);
+    waterMesh = new THREE.Mesh(wgeo, new THREE.MeshLambertMaterial({ color: 0x3d7ea6, transparent: true, opacity: 0.62 }));
+    waterMesh.rotation.x = -Math.PI / 2;
+    waterMesh.position.set(19.5, S.water === 'high' ? 1.28 : 0.72, 8.5);
+    scene.add(waterMesh);
+  }
+}
+/* sprites (provisional) */
+function makeSprite(draw, w = 32, h = 40) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+  sp.scale.set(0.92, 1.15, 1);
+  return sp;
+}
+const playerSprite = makeSprite((g) => {
+  g.fillStyle = '#2c4a73'; g.fillRect(10, 16, 12, 14);           // body
+  g.fillStyle = '#e8c39a'; g.fillRect(11, 6, 10, 10);            // face
+  g.fillStyle = '#ffd23e'; g.fillRect(9, 2, 14, 5);              // helmet
+  g.fillStyle = '#fff6b0'; g.fillRect(14, 3, 4, 3);              // lamp
+  g.fillStyle = '#54382a'; g.fillRect(22, 14, 6, 12);            // backpack
+  g.fillStyle = '#333'; g.fillRect(10, 30, 5, 9); g.fillRect(17, 30, 5, 9);
+});
+scene.add(playerSprite);
+const enemySprites = {};
+let enemyPos = {};
+function buildEntities() {
+  Object.values(enemySprites).forEach(sp => scene.remove(sp));
+  for (const k of Object.keys(enemySprites)) delete enemySprites[k];
+  enemyPos = {};
+  for (const e of cart().encounters || []) {
+    if (S.defeated.includes(e.id)) continue;
+    enemyPos[e.id] = { x: e.x, y: e.y };
+    const sp = e.id === 'cave_crab'
+      ? makeSprite((g) => { g.fillStyle = '#8a4b3a'; g.fillRect(4, 22, 24, 10); g.fillStyle = '#a85f49'; g.fillRect(0, 16, 8, 8); g.fillRect(24, 16, 8, 8); g.fillStyle = '#fff'; g.fillRect(12, 18, 3, 3); g.fillRect(18, 18, 3, 3); }, 32, 40)
+      : makeSprite((g) => { g.fillStyle = 'rgba(140,220,255,0.85)'; g.beginPath(); g.arc(16, 18, 9, 0, 7); g.fill(); g.fillStyle = '#e8fbff'; g.fillRect(13, 14, 3, 3); g.fillRect(19, 14, 3, 3); }, 32, 40);
+    sp.position.set(e.x, 0.45 + heightAt(cart(), e.x, e.y) * 0.5 + 0.55, e.y);
+    scene.add(sp); enemySprites[e.id] = sp;
+  }
+}
+/* enemy symbols wander one tile at a time; contact starts a battle */
+setInterval(() => {
+  if (!S || inBattle || anim || !$('hud').style.display || $('hud').style.display === 'none') return;
+  const c = cart();
+  for (const e of c.encounters || []) {
+    const p = enemyPos[e.id]; if (!p) continue;
+    if (Math.random() < 0.45) continue;
+    const opts = [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy }))
+      .filter(n => passable(c, n.x, n.y) && Math.abs(heightAt(c, n.x, n.y) - heightAt(c, p.x, p.y)) <= 2 && !(n.x === c.spawn.x && n.y === c.spawn.y));
+    if (!opts.length) continue;
+    const n = opts[Math.floor(Math.random() * opts.length)];
+    p.x = n.x; p.y = n.y;
+    const sp = enemySprites[e.id];
+    if (sp) sp.position.set(p.x, 0.45 + heightAt(c, p.x, p.y) * 0.5 + 0.55, p.y);
+    if (p.x === S.x && p.y === S.y) { startBattle(e); break; }
+  }
+}, 950);
+/* tile markers in 3D: small floating diamonds for interactive tiles */
+const markers = new THREE.Group(); scene.add(markers);
+function buildMarkers() {
+  markers.clear();
+  for (const t of cart().tiles || []) {
+    if (t.type.startsWith('pickup') && S.pickupsTaken.includes(t.id || `${t.type}@${t.x},${t.y}`)) continue;
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.16),
+      new THREE.MeshBasicMaterial({ color: t.type === 'landmark' ? 0xffe27a : t.type === 'camp' || t.type === 'camp_surface' ? 0x7fd4a8 : 0x9fd0ff }));
+    m.position.set(t.x, 0.45 + heightAt(cart(), t.x, t.y) * 0.5 + 1.05, t.y);
+    m.userData.tile = t;
+    markers.add(m);
+  }
+}
+/* ================= field logic ================= */
+let camYaw = 0; // 0..3
+let anim = null; // {fx,fy,fh,tx,ty,th,t}
+let inBattle = false, busy = false;
+const disp = { x: 1, y: 1, h: 5 };
+function cellY(c, x, y) { return 0.45 + heightAt(c, x, y) * 0.5; }
+function setState(msg) { $('stateLine').textContent = msg; }
+function refreshHUD() {
+  $('hudLayer').textContent = cart().name.split('（')[0] + (cart().hasWaterLevelShift ? `／水位:${S.water === 'high' ? '高' : '低'}` : '');
+  $('barOxy').style.width = Math.max(0, S.oxy) + '%'; $('valOxy').textContent = Math.ceil(S.oxy);
+  $('barBat').style.width = Math.max(0, S.bat) + '%'; $('valBat').textContent = Math.ceil(S.bat);
+  $('valRope').textContent = S.rope; $('valWeight').textContent = S.weight;
+  $('valHp').textContent = `${S.hp}/${S.hpMax}`; $('valSp').textContent = S.sp;
+}
+function loadLayer(layerId, sx, sy) {
+  S.layerId = layerId;
+  if (sx !== undefined) { S.x = sx; S.y = sy; }
+  else { S.x = cart().spawn.x; S.y = cart().spawn.y; }
+  disp.x = S.x; disp.y = S.y; disp.h = heightAt(cart(), S.x, S.y);
+  buildTerrain(); buildEntities(); buildMarkers(); refreshHUD();
+}
+function consume(stepCost = 1) {
+  let oxyCost = 0.55 * stepCost;
+  if (!hasSkill('exp_light')) oxyCost *= (1 + S.weight * 0.06); else oxyCost *= (1 + S.weight * 0.03);
+  if (hasSkill('exp_run')) oxyCost *= 0.5;
+  S.oxy -= oxyCost;
+  let batCost = inDark(cart(), S.x, S.y) ? 1.1 : 0.12;
+  if (hasSkill('eng_lamp')) batCost *= 0.5;
+  S.bat -= batCost;
+  if (S.oxy <= 0 || S.bat <= 0) {
+    const why = S.oxy <= 0 ? '酸素が尽き、救助されました。' : '電池が尽き、救助されました。';
+    S.hp = Math.max(1, S.hp - 6); S.oxy = 60; S.bat = 60; S.specimens = []; S.weight = 0;
+    loadLayer('chasm_01_sinkhole', 2, 1);
+    setState(why + '標本は失われました。');
+  }
+  refreshHUD();
+}
+function tryMove(dx, dy) {
+  if (inBattle || busy || anim) return;
+  const rot = [[0,-1],[1,0],[0,1],[-1,0]];
+  const dirs = [[dx,dy]];
+  // rotate screen input by camera yaw
+  let vx = dx, vy = dy;
+  for (let i = 0; i < camYaw; i++) { const t = vx; vx = -vy; vy = t; }
+  void dirs; void rot;
+  const c = cart(), nx = S.x + vx, ny = S.y + vy;
+  if (!passable(c, nx, ny)) { setState('そこへは進めません。'); return; }
+  const dh = heightAt(c, nx, ny) - heightAt(c, S.x, S.y);
+  const maxClimb = hasSkill('exp_jump') ? 3 : 2;
+  if (dh > maxClimb) { setState('段差が高すぎます。'); return; }
+  anim = { fx: S.x, fy: S.y, fh: heightAt(c, S.x, S.y), tx: nx, ty: ny, th: heightAt(c, nx, ny), t: 0, jump: dh > 0 };
+  S.x = nx; S.y = ny; S.steps++;
+  consume(1);
+  setTimeout(onEnterCell, 190);
+}
+function onEnterCell() {
+  const c = cart();
+  const t = tileAt(S.layerId, S.x, S.y);
+  if (t) {
+    if (t.type.startsWith('pickup')) {
+      const key = t.id || `${t.type}@${t.x},${t.y}`;
+      if (!S.pickupsTaken.includes(key)) {
+        S.pickupsTaken.push(key);
+        if (t.type === 'pickup_specimen') { S.specimens.push(t.id); S.weight += t.weightKg || 2; setState(`標本「${t.label}」を回収。荷物が重くなりました。`); }
+        else if (t.type === 'pickup_battery') { S.bat = Math.min(100, S.bat + 35); setState('予備バッテリーで充電しました。'); }
+        else setState(`記録を読みました：${t.label}。地底はまだ静かです。`);
+        buildMarkers(); refreshHUD();
+      }
+    } else if (t.type === 'landmark' && !S.landmarksSeen.includes(t.id)) {
+      S.landmarksSeen.push(t.id); S.sp += 1;
+      setState(`ランドマーク発見：${t.label}（SP+1）`); refreshHUD();
+    } else if (t.type === 'camp' && !S.campReached) {
+      S.campReached = true;
+      setState('中継キャンプ camp_03 に到達。ウィンチが使えます。');
+    }
+  }
+  const e = (c.encounters || []).find(en => enemyPos[en.id] && enemyPos[en.id].x === S.x && enemyPos[en.id].y === S.y && !S.defeated.includes(en.id));
+  if (e) startBattle(e);
+  checkClear();
+  refreshHUD();
+}
+function checkClear() {
+  if (!S.cleared && S.campReached && S.specimens.length >= 1 && S.layerId === 'chasm_01_sinkhole' && atSavePoint()) {
+    S.cleared = true;
+    setState('帰還完了 ― プロトタイプの往復を達成しました。探索は続けられます。');
+  }
+}
+function interact() {
+  if (inBattle || busy) return;
+  const t = tileAt(S.layerId, S.x, S.y);
+  if (!t) { setState('ここには特に何もありません。'); return; }
+  if (t.type === 'descent') {
+    if (S.winch) { loadLayer('chasm_03_terraces'); setState('ウィンチで第3層へ直行しました。'); }
+    else if (S.rope >= (t.ropeRequired || 20)) { S.rope -= 0; loadLayer('chasm_03_terraces'); setState('ロープで下降し、第3層へ着きました。'); }
+    else setState('ロープが足りません。');
+  } else if (t.type === 'ascent') {
+    loadLayer('chasm_01_sinkhole', 12, 10); setState('第1層へ戻りました。');
+  } else if (t.type === 'winch') {
+    if (!S.campReached) { setState('キャンプ未到達のためウィンチは使えません。'); return; }
+    S.winch = true; S.oxy = Math.min(100, S.oxy + 20);
+    loadLayer('chasm_01_sinkhole', 2, 1);
+    setState('ウィンチで地上へ帰還。次回から直行できます。');
+    checkClear();
+  } else if (t.type === 'water_control') {
+    S.water = S.water === 'high' ? 'low' : 'high';
+    buildTerrain(); buildMarkers();
+    setState(`水門を動かしました。水位：${S.water === 'high' ? '高' : '低'}。`);
+  } else if (t.type === 'camp' || t.type === 'camp_surface') {
+    S.oxy = 100; S.bat = 100; S.hp = S.hpMax;
+    setState('キャンプで補給しました（酸素・電池・HP回復）。'); refreshHUD();
+  } else if (t.type === 'landmark') {
+    setState(`${t.label} ― 静かな地底の気配がします。`);
+  } else setState(t.label || '');
+  refreshHUD();
+}
+
+/* ================= battle (timeline) ================= */
+let B = null;
+function startBattle(e) {
+  inBattle = true;
+  B = { enemy: { ...e, hpNow: e.hp, gauge: 0 }, playerGauge: 0, log: `${e.label} が現れた。行動順は速度で決まります。`, timer: null, awaiting: false };
+  $('battle').style.display = 'flex';
+  renderBattle();
+  B.timer = setInterval(battleTick, 260);
+}
+function timelineOrder() {
+  const tp = (100 - B.playerGauge) / 10, te = (100 - B.enemy.gauge) / B.enemy.speed;
+  return tp <= te ? ['あなた', B.enemy.label] : [B.enemy.label, 'あなた'];
+}
+function renderBattle() {
+  $('timeline').innerHTML = timelineOrder().map((n, i) => `<span class="tl">${i + 1}. ${n}</span>`).join('') +
+    `<span class="tl">敵HP ${Math.max(0, B.enemy.hpNow)}/${B.enemy.hp}</span><span class="tl">あなたHP ${S.hp}/${S.hpMax}</span><span class="tl">回復薬 ${S.items}</span>`;
+  $('battleLog').textContent = B.log;
+  document.querySelectorAll('#battleCmds button').forEach(b => b.disabled = !B.awaiting);
+  refreshHUD();
+}
+function battleTick() {
+  if (!B || B.awaiting) return;
+  B.playerGauge += 10; B.enemy.gauge += B.enemy.speed;
+  if (B.enemy.gauge >= 100 && B.enemy.gauge - B.enemy.speed >= B.playerGauge - 10 && B.playerGauge < 100) { enemyAct(); return; }
+  if (B.playerGauge >= 100) { B.playerGauge = 0; B.awaiting = true; B.log = 'あなたの行動です。タイムラインを見て選んでください。'; renderBattle(); return; }
+  if (B.enemy.gauge >= 100) enemyAct();
+  renderBattle();
+}
+function enemyAct() {
+  B.enemy.gauge = 0;
+  const dmg = B.enemy.atk + Math.floor(Math.random() * 3);
+  S.hp -= dmg; B.log = `${B.enemy.label} の攻撃。${dmg} のダメージ。`;
+  if (S.hp <= 0) { endBattle(false); return; }
+  renderBattle();
+}
+function endBattle(won) {
+  clearInterval(B.timer);
+  const e = B.enemy; B = null; inBattle = false;
+  $('battle').style.display = 'none';
+  if (won) {
+    S.defeated.push(e.id); S.sp += 1;
+    buildEntities();
+    setState(`${e.label} を退けました（SP+1）。`);
+  } else {
+    S.hp = 20; S.oxy = 60; S.bat = 60;
+    loadLayer('chasm_01_sinkhole', 2, 1);
+    setState('倒れましたが、地上へ運ばれました。');
+  }
+  refreshHUD();
+}
+document.querySelectorAll('#battleCmds button').forEach(btn => btn.addEventListener('click', () => {
+  if (!B || !B.awaiting) return;
+  B.awaiting = false;
+  const cmd = btn.dataset.cmd, e = B.enemy;
+  if (cmd === 'attack') { const d = 7 + Math.floor(Math.random() * 4); e.hpNow -= d; B.log = `攻撃。${e.label} に ${d} のダメージ。`; }
+  else if (cmd === 'skill') { const d = hasSkill('eng_blast') ? 20 : 13; e.hpNow -= d; S.hp -= 2; B.log = `${hasSkill('eng_blast') ? '過放電' : '粉砕撃'}。${e.label} に ${d} のダメージ（反動2）。`; }
+  else if (cmd === 'item') { if (S.items > 0) { S.items--; S.hp = Math.min(S.hpMax, S.hp + 14); B.log = '回復薬を使いました（HP+14）。'; } else B.log = '回復薬がありません。'; }
+  else if (cmd === 'flee') { if (Math.random() < 0.7) { clearInterval(B.timer); B = null; inBattle = false; $('battle').style.display = 'none'; setState('戦闘から逃げました。'); refreshHUD(); return; } B.log = '逃げられませんでした。'; }
+  if (e.hpNow <= 0) { endBattle(true); return; }
+  renderBattle();
+}));
+
+/* ================= skills ================= */
+const SKILLS = [
+  { id: 'exp_jump', job: '探検家', name: '跳躍強化', cost: 1, desc: '段差3まで登れる' },
+  { id: 'exp_light', job: '探検家', name: '軽装', cost: 1, desc: '荷物の酸素ペナルティ半減' },
+  { id: 'exp_run', job: '探検家', name: '疾走', cost: 2, desc: '移動の酸素消費が半分' },
+  { id: 'eng_lamp', job: '技師', name: '応急灯', cost: 1, desc: '暗部の電池消費が半分' },
+  { id: 'eng_blast', job: '技師', name: '過放電', cost: 2, desc: '戦闘スキルが強化される' },
+  { id: 'eng_winch', job: '技師', name: 'ウィンチ整備', cost: 1, desc: 'ウィンチ帰還で酸素が回復する（実装済）' },
+];
+function renderSkills() {
+  $('skillSp').textContent = `SP：${S.sp}`;
+  $('skillList').innerHTML = SKILLS.map(s => {
+    const owned = hasSkill(s.id);
+    return `<li>${s.job}「${s.name}」― ${s.desc}（${owned ? '習得済' : `SP ${s.cost}`}） ${owned ? '' : `<button data-skill="${s.id}" ${S.sp < s.cost ? 'disabled' : ''}>覚える</button>`}</li>`;
+  }).join('');
+  document.querySelectorAll('[data-skill]').forEach(b => b.addEventListener('click', () => {
+    const s = SKILLS.find(k => k.id === b.dataset.skill);
+    if (S.sp >= s.cost && !hasSkill(s.id)) { S.sp -= s.cost; S.skills.push(s.id); renderSkills(); refreshHUD(); }
+  }));
+  $('btnSave').disabled = !atSavePoint();
+}
+
+/* ================= input / UI ================= */
+addEventListener('keydown', e => {
+  if (!$('title').style.display || $('title').style.display === 'none') {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowup' || k === 'w') tryMove(0, -1);
+    else if (k === 'arrowdown' || k === 's') tryMove(0, 1);
+    else if (k === 'arrowleft' || k === 'a') tryMove(-1, 0);
+    else if (k === 'arrowright' || k === 'd') tryMove(1, 0);
+    else if (k === ' ' || k === 'enter') interact();
+    else if (k === 'q') rotateCam(-1); else if (k === 'e') rotateCam(1);
+  }
+});
+function rotateCam(d) { camYaw = (camYaw + d + 4) % 4; }
+$('btnRot').addEventListener('click', () => rotateCam(1));
+document.querySelectorAll('.pad [data-dir]').forEach(b => b.addEventListener('click', () => {
+  const [dx, dy] = b.dataset.dir.split(',').map(Number); tryMove(dx, dy);
+}));
+$('btnAct').addEventListener('click', interact);
+$('btnMenu').addEventListener('click', () => { renderSkills(); $('skillPanel').style.display = 'flex'; });
+$('btnCloseSkill').addEventListener('click', () => $('skillPanel').style.display = 'none');
+$('btnSave').addEventListener('click', () => { saveGame(); renderSkills(); });
+$('btnHelp').addEventListener('click', () => $('helpPanel').style.display = 'flex');
+$('btnCloseHelp').addEventListener('click', () => $('helpPanel').style.display = 'none');
+
+/* title (standard v1.1: confirm x3 via dialog when a save exists) */
+let confirmCount = 0, confirmResolve = null;
+function askConfirm(text) { $('confirmText').textContent = text; $('confirmDialog').showModal(); return new Promise(r => confirmResolve = r); }
+$('confirmYes').addEventListener('click', () => { $('confirmDialog').close(); confirmResolve && confirmResolve(true); });
+$('confirmNo').addEventListener('click', () => { $('confirmDialog').close(); confirmResolve && confirmResolve(false); });
+async function confirmNewGame() {
+  if (!loadGame()) return true;
+  for (let i = 1; i <= 3; i++) {
+    if (!await askConfirm(`セーブデータがあります。「はじめから」を押すと消えます。本当に始めますか（確認 ${i}/3）`)) return false;
+  }
+  return true;
+}
+function startGame(state) {
+  S = state;
+  $('title').style.display = 'none';
+  $('hud').style.display = 'block'; $('controls').style.display = 'flex';
+  loadLayer(S.layerId, S.x, S.y);
+  setState(S.campReached ? 'つづきから再開しました。' : '陥没口に着きました。まず下降口を目指してください。');
+}
+$('btnNew').addEventListener('click', async () => { if (await confirmNewGame()) { localStorage.removeItem(SAVE_KEY); startGame(newState()); } });
+$('btnContinue').addEventListener('click', () => { const d = loadGame(); if (d) startGame(Object.assign(newState(), d)); });
+if (loadGame()) $('btnContinue').style.display = '';
+
+/* ================= render loop ================= */
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (S) {
+    if (anim) {
+      anim.t += dt / 0.19;
+      const k = Math.min(1, anim.t);
+      disp.x = anim.fx + (anim.tx - anim.fx) * k;
+      disp.y = anim.fy + (anim.ty - anim.fy) * k;
+      const base = anim.fh + (anim.th - anim.fh) * k;
+      disp.h = base + (anim.jump ? Math.sin(k * Math.PI) * 0.9 : 0);
+      if (k >= 1) { disp.h = anim.th; anim = null; }
+    }
+    playerSprite.position.set(disp.x, 0.45 + disp.h * 0.5 + 0.62, disp.y);
+    lamp.position.set(disp.x, playerSprite.position.y + 0.6, disp.y);
+    markers.children.forEach((m, i) => { if (m.userData.baseY === undefined) m.userData.baseY = m.position.y; m.position.y = m.userData.baseY + Math.sin(t * 2.4 + i) * 0.07; m.rotation.y += dt * 1.6; });
+    const ang = Math.PI / 4 + camYaw * Math.PI / 2;
+    const tx = disp.x + Math.sin(ang) * 8.5, tz = disp.y + Math.cos(ang) * 8.5;
+    camera.position.lerp(new THREE.Vector3(tx, 10.5, tz), 0.08);
+    camera.lookAt(disp.x, cellY(cart(), S.x, S.y) + 0.4, disp.y);
+  }
+  renderer.render(scene, camera);
+}
+animate();
+window.__CHASM_TEST__ = { get S() { return S; }, startGame, tryMove, interact, newState, passable, CARTRIDGES };
+
+/* ================= autotest (only with #autotest) ================= */
+if (location.hash === '#autotest') {
+  const results = [];
+  const ok = (name, cond) => results.push(`${cond ? 'PASS' : 'FAIL'} ${name}`);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  function findPath(tx, ty) {
+    const c = cart(), start = `${S.x},${S.y}`, seen = { [start]: null }, q = [[S.x, S.y]];
+    while (q.length) {
+      const [x, y] = q.shift();
+      if (x === tx && y === ty) { const path = []; let k = `${x},${y}`; while (seen[k]) { const [px, py] = seen[k].split(',').map(Number); path.unshift([px, py]); k = seen[k]; } path.push([tx, ty]); return path.slice(1); }
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+        if (k in seen || !passable(c, nx, ny)) continue;
+        if (heightAt(c, nx, ny) - heightAt(c, x, y) > (hasSkill('exp_jump') ? 3 : 2)) continue;
+        seen[k] = `${x},${y}`; q.push([nx, ny]);
+      }
+    }
+    return null;
+  }
+  async function walkTo(tx, ty, label) {
+    const path = findPath(tx, ty);
+    if (!path) { ok(`walk:${label}`, false); return false; }
+    for (const [nx, ny] of path) {
+      let guard = 0;
+      while ((S.x !== nx || S.y !== ny) && guard++ < 40) {
+        // if a wandering enemy started a battle, flee it
+        if (inBattle) { const fb = document.querySelector('[data-cmd="flee"]'); if (fb && !fb.disabled) fb.click(); await sleep(320); continue; }
+        tryMove(nx - S.x, ny - S.y); await sleep(240);
+      }
+      if (S.x !== nx || S.y !== ny) { ok(`walk:${label}`, false); return false; }
+    }
+    ok(`walk:${label}`, S.x === tx && S.y === ty);
+    return S.x === tx && S.y === ty;
+  }
+  (async () => {
+    try {
+      startGame(newState());
+      await sleep(300);
+      ok('title hidden', $('title').style.display === 'none');
+      await walkTo(12, 10, 'L1 descent');
+      interact(); await sleep(300);
+      ok('layer3 loaded', S.layerId === 'chasm_03_terraces');
+      await walkTo(15, 6, 'water control west');
+      interact(); await sleep(200);
+      ok('water low', S.water === 'low');
+      await walkTo(21, 12, 'pipe landmark (low)');
+      ok('landmark pipe seen', S.landmarksSeen.includes('sunken_pipe_echo'));
+      await walkTo(22, 13, 'specimen pipe');
+      ok('specimen held', S.specimens.includes('spec_pipe'));
+      await walkTo(17, 6, 'water control east');
+      interact(); await sleep(200);
+      ok('water high', S.water === 'high');
+      await walkTo(21, 2, 'spring landmark (high)');
+      ok('landmark spring seen', S.landmarksSeen.includes('subterranean_spring'));
+      await walkTo(21, 15, 'camp_03');
+      ok('camp reached', S.campReached === true);
+      await walkTo(22, 15, 'winch tile');
+      interact(); await sleep(300);
+      ok('winch return to surface', S.layerId === 'chasm_01_sinkhole' && S.winch === true);
+      ok('prototype clear flag', S.cleared === true);
+      ok('resources still positive', S.oxy > 0 && S.bat > 0);
+      /* battle: invoke the battle loop directly against the crab */
+      const crab = CARTRIDGES.chasm_03_terraces.encounters[0];
+      startBattle({ ...crab });
+      let guard = 0;
+      while (inBattle && guard++ < 90) {
+        const atk = document.querySelector('[data-cmd="attack"]');
+        if (atk && !atk.disabled) atk.click();
+        await sleep(300);
+      }
+      ok('battle won vs cave_crab', S.defeated.includes('cave_crab'));
+      ok('sp gained', S.sp >= 2);
+      /* save at surface camp */
+      S.x = 2; S.y = 1; saveGame();
+      ok('save written', !!loadGame());
+    } catch (err) {
+      results.push('FAIL exception: ' + err.message);
+    }
+    const pre = document.createElement('pre');
+    pre.id = 'autotest-results';
+    pre.textContent = results.join('\n');
+    document.body.appendChild(pre);
+    document.title = 'AUTOTEST DONE';
+  })();
+}
+</script>
+</body>
+</html>
